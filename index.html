@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Traffic Control Game - Signal Sequence</title>
+<style>
+body{font-family:Arial;background:#eef2f5;text-align:center;margin:0}h2{margin:12px 0}
+#game{width:1000px;height:450px;margin:12px auto;background:linear-gradient(#87c6ff 0 35%,#6fa857 35%);position:relative;border:4px solid #222;border-radius:10px;overflow:hidden}.road{position:absolute;top:220px;width:100%;height:120px;background:#333;border-top:5px solid #ddd;border-bottom:5px solid #ddd}.centerline{position:absolute;top:275px;width:100%;height:5px;background:repeating-linear-gradient(to right,#ffd84d 0,#ffd84d 40px,transparent 40px,transparent 80px)}
+.label{position:absolute;color:white;font-weight:bold;text-shadow:1px 1px 3px black}#openLabel{top:238px;left:380px}.workzone{position:absolute;top:285px;left:430px;background:#b5651d;color:white;padding:10px;border-radius:6px;font-weight:bold;z-index:3}.hole{position:absolute;top:295px;left:360px;width:290px;height:70px;background:#7b3f18;border-radius:50%;box-shadow:inset 0 0 20px #2a1308;z-index:2}.dozer{position:absolute;top:265px;left:455px;font-size:54px;z-index:4}.cone{position:absolute;font-size:22px;z-index:6}.c1{left:200px;top:315px}.c2{left:240px;top:300px}.c3{left:280px;top:285px}.c4{left:320px;top:270px}.c5{left:360px;top:265px}.c6{left:400px;top:265px}.c7{left:440px;top:265px}.c8{left:480px;top:265px}.c9{left:520px;top:265px}.c10{left:560px;top:265px}.c11{left:600px;top:260px}.c12{left:640px;top:260px}.c13{left:680px;top:275px}.c14{left:720px;top:290px}.c15{left:760px;top:305px}.c16{left:800px;top:320px}
+.tcp{position:absolute;font-size:44px;z-index:10}.stop{position:absolute;width:38px;height:38px;border:3px solid white;outline:3px solid #222;border-radius:50%;z-index:12;font-size:10px;font-weight:bold;display:flex;align-items:center;justify-content:center;color:white;box-sizing:border-box}.paddleRed{background:#d71920}.paddleYellow{background:#f4c400;color:#111}#playerTCP{left:80px;top:290px}#playerStop{left:124px;top:260px}#otherTCP{right:80px;top:165px}#otherStop{right:122px;top:135px;transition:transform .25s ease}.raised{transform:translateY(-15px) rotate(-8deg)}.confirmLift{animation:paddleConfirm .45s ease-in-out}@keyframes paddleConfirm{0%{transform:translateY(0)}50%{transform:translateY(-14px) rotate(-6deg)}100%{transform:translateY(0)}}
+.arm{position:absolute;width:45px;height:8px;background:#111;border-radius:5px;z-index:13;transform-origin:left center;display:none}.armWave{display:block;animation:lowSignal .7s infinite alternate}.requestWave{display:block;animation:requestSignal .7s infinite alternate}@keyframes lowSignal{from{transform:rotate(20deg)}to{transform:rotate(-45deg)}}@keyframes requestSignal{from{transform:rotate(-55deg)}to{transform:rotate(-105deg)}}#otherArm{right:105px;top:207px}#playerArm{left:113px;top:332px}
+.car{position:absolute;font-size:60px;z-index:5}.waiting{left:-95px;top:265px;transition:left 1.2s ease}.atStop{left:18px;top:265px}.moving{transition:all 1.6s linear}.wrong{color:#d40000}.good{color:#118a24}#controls{margin-top:12px}button{padding:12px 18px;margin:5px;border:none;border-radius:8px;color:white;font-weight:bold;font-size:15px;cursor:pointer}.blue{background:#0b6cc4}.green{background:#1c8c3a}.orange{background:#d46b08}.purple{background:#6a35a8}.red{background:#c92a2a}button:disabled{opacity:.45;cursor:not-allowed}#status{margin:10px auto;font-weight:bold;background:white;border:2px solid #ccc;border-radius:8px;padding:10px;width:950px}.score{font-weight:bold}
+.otherCar{position:absolute;font-size:60px;z-index:5;right:-80px;top:185px;transition:right 5.5s linear}
+.otherCar.flow{right:1080px}
+</style>
+</head>
+<body>
+<h2>Traffic Control Game - Signal Sequence</h2>
+<div class="score">Score: <span id="score">0</span> | Mistakes: <span id="mistakes">0</span></div>
+<div id="game">
+  <div class="road"></div><div class="centerline"></div>
+  <div id="openLabel" class="label">FAR LANE OPEN FOR TRAFFIC FLOW</div>
+  <div class="hole"></div><div class="dozer">🏗️</div>
+  <div class="cone c1">🔺</div><div class="cone c2">🔺</div><div class="cone c3">🔺</div><div class="cone c4">🔺</div><div class="cone c5">🔺</div><div class="cone c6">🔺</div><div class="cone c7">🔺</div><div class="cone c8">🔺</div><div class="cone c9">🔺</div><div class="cone c10">🔺</div><div class="cone c11">🔺</div><div class="cone c12">🔺</div><div class="cone c13">🔺</div><div class="cone c14">🔺</div><div class="cone c15">🔺</div><div class="cone c16">🔺</div>
+  <div id="playerTCP" class="tcp">👷</div><div id="playerStop" class="stop paddleRed">STOP</div><div id="playerArm" class="arm"></div>
+  <div id="otherTCP" class="tcp">👷</div><div id="otherStop" class="stop paddleYellow">SLOW</div><div id="otherArm" class="arm"></div>
+</div>
+<div id="controls">
+  <button id="requestBtn" class="blue" onclick="pressRequest()">REQUEST</button>
+  <button id="confirmBtn" class="purple" onclick="pressConfirm()" disabled>CONFIRM</button>
+  <button id="sendBtn" class="orange" onclick="pressSend()" disabled>SEND TRAFFIC</button>
+  <button id="stopBtn" class="red" onclick="pressStopTraffic()" disabled>STOP MY TRAFFIC</button>
+  <button id="permissionBtn" class="green" onclick="pressGivePermission()" disabled>GIVE PERMISSION</button>
+  
+</div>
+<div id="status">Player is on STOP. A car will arrive and stop at your sign.</div>
+<script>
+let step='waitingForCar', score=0, mistakes=0, car=null, otherCar=null, otherFlowing=true, playerFlowing=false, playerFlowTimer=null;
+
+const statusEl=document.getElementById('status'),
+      playerStop=document.getElementById('playerStop'),
+      otherStop=document.getElementById('otherStop'),
+      playerArm=document.getElementById('playerArm'),
+      otherArm=document.getElementById('otherArm');
+
+const requestBtn=document.getElementById('requestBtn'),
+      confirmBtn=document.getElementById('confirmBtn'),
+      sendBtn=document.getElementById('sendBtn'),
+      stopBtn=document.getElementById('stopBtn'),
+      permissionBtn=document.getElementById('permissionBtn');
+
+function setStatus(t,good=false){statusEl.innerHTML=t;statusEl.className=good?'good':'wrong'}
+function addScore(n){score+=n;document.getElementById('score').textContent=score}
+function addMistake(){mistakes++;document.getElementById('mistakes').textContent=mistakes}
+function disableAllMain(){requestBtn.disabled=true;confirmBtn.disabled=true;sendBtn.disabled=true;stopBtn.disabled=true;permissionBtn.disabled=true}
+function resetButtons(){disableAllMain();requestBtn.disabled=false}
+
+function setPaddle(paddle, mode){
+  paddle.classList.remove('paddleRed','paddleYellow');
+  if(mode === 'stop'){
+    paddle.classList.add('paddleRed');
+    paddle.textContent = 'STOP';
+  } else {
+    paddle.classList.add('paddleYellow');
+    paddle.textContent = 'SLOW';
+  }
+}
+
+function spawnOtherFlowCar(){
+  if(!otherFlowing) return;
+  if(otherCar) otherCar.remove();
+  otherCar=document.createElement('div');
+  otherCar.className='otherCar';
+  otherCar.textContent='🚙';
+  document.getElementById('game').appendChild(otherCar);
+  setTimeout(()=>otherCar.classList.add('flow'),80);
+  setTimeout(()=>{
+    if(otherCar){otherCar.remove();otherCar=null;}
+    if(otherFlowing) setTimeout(spawnOtherFlowCar,1400);
+  },5500);
+}
+
+function spawnCar(){
+  car=document.createElement('div');
+  car.className='car waiting';
+  car.textContent='🚗';
+  document.getElementById('game').appendChild(car);
+  setTimeout(()=>{
+    car.className='car atStop';
+    step='needRequest';
+    resetButtons();
+    setStatus('Your car is stopped. Other side has traffic flowing. Press REQUEST first.',true);
+  },250);
+}
+
+setPaddle(playerStop,'stop');
+setPaddle(otherStop,'slow');
+spawnOtherFlowCar();
+setTimeout(spawnCar,700);
+
+function pressRequest(){
+  if(step!=='needRequest'){
+    addMistake();
+    setStatus('Wrong step: when your side is stopped, first wait for a car and then REQUEST.');
+    return;
+  }
+  disableAllMain();
+  
+  
+  setStatus('Request sent. Wait while the other TCP stops their traffic flow and gives the send signal.',true);
+
+  otherFlowing=false;
+  setPaddle(otherStop,'stop');
+  otherStop.classList.add('raised');
+
+  setTimeout(()=>{
+    if(otherCar){otherCar.remove();otherCar=null;}
+    
+    otherArm.classList.add('armWave');
+    step='needConfirm';
+    confirmBtn.disabled=false;
+    setStatus('Other TCP has stopped traffic and is giving the send signal. Press CONFIRM.',true);
+    addScore(1);
+  },1800);
+}
+
+function pressConfirm(){
+  if(step==='needConfirm'){
+    // Player confirms the other TCP's send signal; PLAYER paddle bumps up and down.
+    otherArm.classList.remove('armWave');
+
+    playerStop.classList.add('confirmLift');
+    setTimeout(()=>playerStop.classList.remove('confirmLift'),500);
+
+    step='needSend';
+    disableAllMain();
+    sendBtn.disabled=false;
+    setStatus('Confirmed. Now press SEND TRAFFIC to release your stopped vehicle.',true);
+    addScore(1);
+    return;
+  }
+
+  if(step==='needConfirmOtherRequest'){
+    // Player confirms the other TCP's request before stopping traffic.
+    playerStop.classList.add('confirmLift');
+    setTimeout(()=>playerStop.classList.remove('confirmLift'),500);
+
+    step='needStopPlayerTraffic';
+    disableAllMain();
+    stopBtn.disabled=false;
+    setStatus('Request confirmed. Now press STOP MY TRAFFIC.',true);
+    addScore(1);
+    return;
+  }
+
+  addMistake();
+  setStatus('Wrong step: CONFIRM is only used after receiving a signal from the other TCP.');
+}
+
+function pressSend(){
+  if(step!=='needSend'){
+    addMistake();
+    setStatus('Wrong step: REQUEST → wait for send signal → CONFIRM → SEND TRAFFIC.');
+    return;
+  }
+
+  setPaddle(playerStop,'slow');
+  setPaddle(otherStop,'stop');
+  disableAllMain();
+  playerFlowing = true;
+  step = 'playerTrafficFlowing';
+  setStatus('Your traffic is flowing. Vehicles will keep moving until the other TCP requests and you press STOP MY TRAFFIC.', true);
+  addScore(2);
+
+  if(car){
+    moveCar(car);
+    car = null;
+  }
+
+  playerFlowTimer = setInterval(()=>{
+    if(playerFlowing) spawnPlayerFlowCar();
+  }, 3200);
+
+  setTimeout(()=>{
+    if(playerFlowing) beginOtherTcpRequest();
+  }, 5000);
+}
+
+function spawnPlayerFlowCar(){
+  const newCar=document.createElement('div');
+  newCar.className='car moving';
+  newCar.textContent='🚗';
+  document.getElementById('game').appendChild(newCar);
+  moveCar(newCar);
+}
+
+function moveCar(vehicle){
+  if(!vehicle) return;
+  vehicle.className='car moving';
+
+  const path = [
+    { left:'18px',  top:'265px', delay:0 },
+    { left:'110px', top:'265px', delay:400 },
+    { left:'205px', top:'240px', delay:900 },
+    { left:'300px', top:'210px', delay:1400 },
+    { left:'410px', top:'185px', delay:2000 },
+    { left:'560px', top:'180px', delay:2800 },
+    { left:'700px', top:'180px', delay:3600 },
+    { left:'820px', top:'210px', delay:4400 },
+    { left:'940px', top:'245px', delay:5200 },
+    { left:'1060px', top:'275px', delay:6200 },
+    { left:'1250px', top:'290px', delay:7600 },
+    { left:'1500px', top:'290px', delay:9500 }
+  ];
+
+  path.forEach(point => {
+    setTimeout(() => {
+      vehicle.style.left = point.left;
+      vehicle.style.top = point.top;
+    }, point.delay);
+  });
+
+  setTimeout(()=>{
+    if(vehicle && vehicle.parentNode) vehicle.remove();
+  },10200);
+}
+
+function beginOtherTcpRequest(){
+  // Now the player's side is flowing, so the other TCP must request before they can send traffic.
+  setPaddle(playerStop,'slow');
+  setPaddle(otherStop,'stop');
+  
+  
+  otherArm.classList.add('requestWave');
+  step='needConfirmOtherRequest';
+  disableAllMain();
+  confirmBtn.disabled=false;
+  setStatus('Other TCP is giving the REQUEST signal. Press CONFIRM first, then STOP MY TRAFFIC.',true);
+}
+
+function pressStopTraffic(){
+  if(step!=='needStopPlayerTraffic'){
+    addMistake();
+    setStatus('Wrong step: only stop your traffic after the other TCP requests.');
+    return;
+  }
+
+  playerFlowing=false;
+  if(playerFlowTimer){
+    clearInterval(playerFlowTimer);
+    playerFlowTimer=null;
+  }
+
+  setPaddle(playerStop,'stop');
+  
+  
+  step='needGivePermission';
+  disableAllMain();
+  permissionBtn.disabled=false;
+  setStatus('Your traffic is stopped. Now press GIVE PERMISSION.',true);
+  addScore(1);
+}
+
+function pressGivePermission(){
+  if(step!=='needGivePermission'){
+    addMistake();
+    setStatus('Wrong step: stop your traffic first, then give permission.');
+    return;
+  }
+  otherArm.classList.remove('requestWave');
+  playerArm.classList.add('armWave');
+  
+  
+  disableAllMain();
+  setStatus('Permission signal given. The other TCP confirms, then sends their traffic.',true);
+  addScore(1);
+
+  setTimeout(()=>{
+    playerArm.classList.remove('armWave');
+    
+    setPaddle(otherStop,'slow');
+    setPaddle(playerStop,'stop');
+    spawnOneOtherCarThenReset();
+  },1400);
+}
+
+function spawnOneOtherCarThenReset(){
+  otherCar=document.createElement('div');
+  otherCar.className='otherCar';
+  otherCar.textContent='🚙';
+  document.getElementById('game').appendChild(otherCar);
+  setTimeout(()=>otherCar.classList.add('flow'),80);
+  setTimeout(()=>{
+    if(otherCar){otherCar.remove();otherCar=null;}
+    otherStop.classList.remove('raised');
+    setPaddle(playerStop,'stop');
+    setPaddle(otherStop,'slow');
+    
+    
+    otherFlowing=true;
+    spawnOtherFlowCar();
+    step='waitingForCar';
+    resetButtons();
+    setStatus('Other side completed its movement. New car arriving to your STOP paddle.',true);
+    setTimeout(spawnCar,900);
+  },3400);
+}
+
+function allHalt(){
+  document.querySelectorAll('.car').forEach(c => c.remove());
+  if(car){car.remove();car=null}
+  if(otherCar){otherCar.remove();otherCar=null}
+  playerFlowing=false;
+  if(playerFlowTimer){clearInterval(playerFlowTimer);playerFlowTimer=null;}
+  otherFlowing=false;
+  playerArm.classList.remove('armWave','requestWave');
+  otherArm.classList.remove('armWave','requestWave');
+  otherStop.classList.remove('raised');
+  setPaddle(playerStop,'stop');
+  setPaddle(otherStop,'stop');
+  
+  
+  step='waitingForCar';
+  disableAllMain();
+  setStatus('ALL HALT used. Both sides stopped. Resetting to normal alternating flow.',true);
+  setTimeout(()=>{
+    setPaddle(playerStop,'stop');
+    setPaddle(otherStop,'slow');
+    
+    
+    otherFlowing=true;
+    spawnOtherFlowCar();
+    spawnCar();
+  },1200);
+}
+</script>
+</body>
+</html>
